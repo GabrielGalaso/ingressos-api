@@ -3,7 +3,6 @@ package io.github.gabrielgalaso.ingressos_api.controller;
 import io.github.gabrielgalaso.ingressos_api.dto.LocalRequestDTO;
 import io.github.gabrielgalaso.ingressos_api.dto.LocalResponseDTO;
 import io.github.gabrielgalaso.ingressos_api.service.LocalService;
-import io.github.gabrielgalaso.ingressos_api.entity.Local;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -11,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+
 
 @RestController
 @RequestMapping("/locais")
@@ -21,6 +21,11 @@ public class LocalController {
     @GetMapping
     public ResponseEntity<List<LocalResponseDTO>> list(){
         return ResponseEntity.ok(localService.listAll());
+    }
+
+    @GetMapping(path = "/{id}")
+    public ResponseEntity<LocalResponseDTO> findById(@PathVariable Long id){
+        return ResponseEntity.ok(localService.findById(id));
     }
 
     @PostMapping

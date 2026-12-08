@@ -4,7 +4,7 @@ import jakarta.validation.constraints.NotBlank;
 
 
 public record LocalRequestDTO(
-    @NotBlank String nome,
-    @NotBlank String endereco,
-    @NotBlank String cidade
+    @NotBlank (message = "O nome é obrigatório") String nome,
+    @NotBlank (message = "O endereco é obrigatório") String endereco,
+    @NotBlank (message = "O cidade é obrigatório") String cidade
 ){}
