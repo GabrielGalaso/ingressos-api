@@ -1,0 +1,30 @@
+package io.github.gabrielgalaso.ingressos_api.service;
+
+import io.github.gabrielgalaso.ingressos_api.dto.LocalRequestDTO;
+import io.github.gabrielgalaso.ingressos_api.dto.LocalResponseDTO;
+import io.github.gabrielgalaso.ingressos_api.entity.Local;
+import io.github.gabrielgalaso.ingressos_api.repository.LocalRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+public class LocalService {
+    private final LocalRepository localRepository;
+
+    public List<LocalResponseDTO> listAll(){return localRepository.findAll().stream()
+            .map(LocalResponseDTO::from)
+            .toList();}
+
+    public LocalResponseDTO save(LocalRequestDTO dto) {
+        Local local = new Local();
+        local.setNome(dto.nome());
+        local.setEndereco(dto.endereco());
+        local.setCidade(dto.cidade());
+
+        Local salvo = localRepository.save(local);
+        return LocalResponseDTO.from(salvo);
+    }
+}
