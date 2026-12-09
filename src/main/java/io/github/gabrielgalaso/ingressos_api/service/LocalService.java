@@ -6,12 +6,11 @@ import io.github.gabrielgalaso.ingressos_api.entity.Local;
 import io.github.gabrielgalaso.ingressos_api.exception.RecursoNaoEncontradoException;
 import io.github.gabrielgalaso.ingressos_api.repository.LocalRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
+
 
 import java.util.List;
-import java.util.Optional;
+
 
 @Service
 @RequiredArgsConstructor
