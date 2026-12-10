@@ -6,6 +6,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.util.List;
 
@@ -24,5 +25,13 @@ public class GlobalExceptionHandler {
         List<ErroCampo> fields = fieldErrors.stream().map(fieldError -> new ErroCampo(fieldError.getField(), fieldError.getDefaultMessage())).toList();
         ErroResposta erroValidacao = new ErroResposta(400, "Erro de Validação!", fields);
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(erroValidacao);
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErroResposta> tratarTipoInvalido(MethodArgumentTypeMismatchException ex) {
+        String mensagem = "Valor '" + ex.getValue() + "' inválido para o parâmetro '" + ex.getName() + "'";
+
+        ErroResposta erro = new ErroResposta(400, mensagem, List.of());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(erro);
     }
 }
