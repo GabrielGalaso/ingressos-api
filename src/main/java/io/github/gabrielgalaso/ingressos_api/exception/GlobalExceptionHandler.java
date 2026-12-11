@@ -40,4 +40,10 @@ public class GlobalExceptionHandler {
         ErroResposta erro = new ErroResposta(409, ex.getMessage(), List.of());
         return ResponseEntity.status(HttpStatus.CONFLICT).body(erro);
     }
+
+    @ExceptionHandler(RegraNegocioException.class)
+    public ResponseEntity<ErroResposta> tratarRegraNegocio(RegraNegocioException ex) {
+        ErroResposta erro = new ErroResposta(422, ex.getMessage(), List.of());
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT).body(erro);
+    }
 }
