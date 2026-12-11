@@ -3,7 +3,7 @@ package io.github.gabrielgalaso.ingressos_api.service;
 import io.github.gabrielgalaso.ingressos_api.dto.SetorRequestDTO;
 import io.github.gabrielgalaso.ingressos_api.dto.SetorResponseDTO;
 import io.github.gabrielgalaso.ingressos_api.entity.Assento;
-import io.github.gabrielgalaso.ingressos_api.entity.Evento;
+import io.github.gabrielgalaso.ingressos_api.entity.Local;
 import io.github.gabrielgalaso.ingressos_api.entity.Setor;
 import io.github.gabrielgalaso.ingressos_api.entity.StatusAssento;
 import io.github.gabrielgalaso.ingressos_api.exception.RecursoNaoEncontradoException;
@@ -26,7 +26,7 @@ public class SetorService {
     private final AssentoRepository assentoRepository;
 
     public SetorResponseDTO save(Long eventoId, SetorRequestDTO dto) {
-        Evento evento = eventoRepository.findById(eventoId)
+        Local.Evento evento = eventoRepository.findById(eventoId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Evento com id " + eventoId + " não encontrado"));
 
         Setor setor = new Setor();

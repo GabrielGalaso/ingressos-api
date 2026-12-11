@@ -34,4 +34,10 @@ public class GlobalExceptionHandler {
         ErroResposta erro = new ErroResposta(400, mensagem, List.of());
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(erro);
     }
+
+    @ExceptionHandler(ConflitoException.class)
+    public ResponseEntity<ErroResposta> tratarConflito(ConflitoException ex) {
+        ErroResposta erro = new ErroResposta(409, ex.getMessage(), List.of());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(erro);
+    }
 }

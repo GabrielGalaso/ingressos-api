@@ -20,7 +20,7 @@ import java.math.BigDecimal;
 public class Setor {
     @ManyToOne
     @JoinColumn(name = "evento_id", nullable = false)
-    private Evento evento;
+    private Local.Evento evento;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

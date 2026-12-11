@@ -1,7 +1,6 @@
 package io.github.gabrielgalaso.ingressos_api.service;
 
 import io.github.gabrielgalaso.ingressos_api.dto.AssentoResponseDTO;
-import io.github.gabrielgalaso.ingressos_api.dto.SetorResponseDTO;
 import io.github.gabrielgalaso.ingressos_api.entity.Assento;
 import io.github.gabrielgalaso.ingressos_api.entity.StatusAssento;
 import io.github.gabrielgalaso.ingressos_api.exception.RecursoNaoEncontradoException;

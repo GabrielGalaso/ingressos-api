@@ -1,0 +1,42 @@
+package io.github.gabrielgalaso.ingressos_api.service;
+
+import io.github.gabrielgalaso.ingressos_api.dto.ClienteRequestDTO;
+import io.github.gabrielgalaso.ingressos_api.dto.ClienteResponseDTO;
+import io.github.gabrielgalaso.ingressos_api.entity.Cliente;
+import io.github.gabrielgalaso.ingressos_api.exception.ConflitoException;
+import io.github.gabrielgalaso.ingressos_api.exception.RecursoNaoEncontradoException;
+import io.github.gabrielgalaso.ingressos_api.repository.ClienteRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+
+@Service
+@RequiredArgsConstructor
+public class ClienteService {
+
+    private final ClienteRepository clienteRepository;
+
+    public ClienteResponseDTO save(ClienteRequestDTO dto) {
+        if (clienteRepository.existsByEmail(dto.email())) {
+            throw new ConflitoException("Já existe um cliente com o e-mail " + dto.email());
+        }
+
+        if (clienteRepository.existsByCpf(dto.cpf())) {
+            throw new ConflitoException("Já existe um cliente com o cpf " + dto.cpf());
+        }
+
+        Cliente cliente = new Cliente();
+        cliente.setNome(dto.nome());
+        cliente.setEmail(dto.email());
+        cliente.setCpf(dto.cpf());
+
+        Cliente salvo = clienteRepository.save(cliente);
+        return ClienteResponseDTO.from(salvo);
+    }
+
+    public ClienteResponseDTO findById(long id){
+        return clienteRepository.findById(id)
+                .map(ClienteResponseDTO::from)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Cliente com id " + id + " não encontrado"));
+    }
+}
