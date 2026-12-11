@@ -3,6 +3,7 @@ package io.github.gabrielgalaso.ingressos_api.service;
 import io.github.gabrielgalaso.ingressos_api.dto.EventoRequestDTO;
 import io.github.gabrielgalaso.ingressos_api.dto.EventoResponseDTO;
 
+import io.github.gabrielgalaso.ingressos_api.entity.Evento;
 import io.github.gabrielgalaso.ingressos_api.entity.Local;
 import io.github.gabrielgalaso.ingressos_api.exception.RecursoNaoEncontradoException;
 import io.github.gabrielgalaso.ingressos_api.repository.EventoRepository;
@@ -30,7 +31,7 @@ public class EventoService {
     }
 
     public EventoResponseDTO save(EventoRequestDTO dto) {
-        Local.Evento evento = new Local.Evento();
+        Evento evento = new Evento();
         evento.setNome(dto.nome());
         evento.setDescricao(dto.descricao());
         evento.setDataHora(dto.dataHora());
@@ -40,7 +41,7 @@ public class EventoService {
 
         evento.setLocal(local);
 
-        Local.Evento salvo = eventoRepository.save(evento);
+        Evento salvo = eventoRepository.save(evento);
         return EventoResponseDTO.from(salvo);
     }
 }

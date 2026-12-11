@@ -22,7 +22,7 @@ public class ClienteService {
         }
 
         if (clienteRepository.existsByCpf(dto.cpf())) {
-            throw new ConflitoException("Já existe um cliente com o cpf " + dto.cpf());
+            throw new ConflitoException("Já existe um cliente com o CPF " + dto.cpf());
         }
 
         Cliente cliente = new Cliente();
