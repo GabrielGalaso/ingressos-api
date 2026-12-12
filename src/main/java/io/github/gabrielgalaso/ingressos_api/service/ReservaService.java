@@ -148,4 +148,35 @@ public class ReservaService {
                 .map(IngressoResponseDTO::from)
                 .toList();
     }
+
+    private static final int HORAS_MINIMAS_PARA_CANCELAR = 48;
+
+    @Transactional
+    public ReservaResponseDTO cancelar(Long reservaId) {
+
+        Reserva reserva = reservaRepository.findById(reservaId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException(
+                        "Reserva com id " + reservaId + " não encontrado"));;
+
+        StatusReserva status = reserva.getStatus();
+        if (status != StatusReserva.PENDENTE && status != StatusReserva.CONFIRMADA) {
+            throw new RegraNegocioException("Não é possível cancelar uma reserva com status " + status);
+        }
+
+        if (status == StatusReserva.CONFIRMADA) {
+            LocalDateTime limite = reserva.getEvento().getDataHora().minusHours(HORAS_MINIMAS_PARA_CANCELAR);
+            if (LocalDateTime.now().isAfter(limite)) {
+                throw new RegraNegocioException("Cancelamento permitido somente até "
+                        + HORAS_MINIMAS_PARA_CANCELAR + "h antes do evento");
+            }
+
+            ingressoRepository.findByReservaId(reservaId)
+                    .forEach(i -> i.setStatus(StatusIngresso.CANCELADO));
+        }
+
+        reserva.setStatus(StatusReserva.CANCELADA);
+        reserva.getAssentos().forEach(a -> a.setStatus(StatusAssento.DISPONIVEL));
+
+        return ReservaResponseDTO.from(reserva);
+    }
 }

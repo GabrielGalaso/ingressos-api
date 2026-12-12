@@ -8,4 +8,6 @@ import java.util.List;
 public interface IngressoRepository extends JpaRepository<Ingresso, Long> {
 
     List<Ingresso> findByReservaClienteIdOrderByEmitidoEmDesc(Long clienteId);
+
+    List<Ingresso> findByReservaId(Long reservaId);
 }

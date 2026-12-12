@@ -32,4 +32,9 @@ public class ReservaController {
     public ResponseEntity<List<IngressoResponseDTO>> pagar(@PathVariable Long id){
         return ResponseEntity.status(HttpStatus.CREATED).body(reservaService.pagar(id));
     }
+
+    @PostMapping(path = "/{id}/cancelamento")
+    public ResponseEntity<ReservaResponseDTO>cancelar(@PathVariable Long id){
+        return ResponseEntity.ok(reservaService.cancelar(id));
+    }
 }
