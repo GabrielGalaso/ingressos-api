@@ -1,5 +1,6 @@
 package io.github.gabrielgalaso.ingressos_api.controller;
 
+import io.github.gabrielgalaso.ingressos_api.dto.IngressoResponseDTO;
 import io.github.gabrielgalaso.ingressos_api.dto.ReservaRequestDTO;
 import io.github.gabrielgalaso.ingressos_api.dto.ReservaResponseDTO;
 import io.github.gabrielgalaso.ingressos_api.service.ReservaService;
@@ -9,12 +10,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/reservas")
 @RequiredArgsConstructor
 public class ReservaController {
     private final ReservaService reservaService;
-
 
     @GetMapping(path = "/{id}")
     public ResponseEntity<ReservaResponseDTO> findById(@PathVariable Long id){
@@ -24,5 +26,10 @@ public class ReservaController {
     @PostMapping
     public ResponseEntity<ReservaResponseDTO> save (@RequestBody @Valid ReservaRequestDTO reservaRequestDTO){
         return new ResponseEntity<>(reservaService.criar(reservaRequestDTO), HttpStatus.CREATED);
+    }
+
+    @PostMapping(path = "/{id}/pagamento")
+    public ResponseEntity<List<IngressoResponseDTO>> pagar(@PathVariable Long id){
+        return ResponseEntity.status(HttpStatus.CREATED).body(reservaService.pagar(id));
     }
 }
