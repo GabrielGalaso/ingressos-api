@@ -34,4 +34,6 @@ public class Assento {
     @Enumerated(EnumType.STRING)
     private StatusAssento status;
 
+    @Version
+    private Long versao;
 }

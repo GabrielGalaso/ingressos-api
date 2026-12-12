@@ -82,6 +82,9 @@ public class ReservaService {
                     + " ingressos por evento. Você já tem " + jaReservados);
         }
 
+        // ⚠️ TEMPORÁRIO: só pra provar a condição de corrida. REMOVER depois!
+        try { Thread.sleep(10000); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+
         // Passou em tudo: reserva os assentos
         assentos.forEach(a -> a.setStatus(StatusAssento.RESERVADO));
 
