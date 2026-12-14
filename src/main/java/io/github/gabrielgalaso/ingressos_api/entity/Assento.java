@@ -17,7 +17,7 @@ import lombok.Setter;
 @Table(name= "assentos", uniqueConstraints = {
         @UniqueConstraint(
                 name = "assentos_setor_fila_numero",
-                columnNames = {"setor", "fila", "numero"})})
+                columnNames = {"setor_id", "fila", "numero"})})
 public class Assento {
     @ManyToOne
     @JoinColumn(name = "setor_id", nullable = false)
