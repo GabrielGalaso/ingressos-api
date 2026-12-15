@@ -107,7 +107,7 @@ public class ReservaService {
     public ReservaResponseDTO findById(long id){
         return reservaRepository.findById(id)
                 .map(ReservaResponseDTO::from)
-                .orElseThrow(() -> new RecursoNaoEncontradoException("Reserva com id " + id + " não encontrado"));
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Reserva com id " + id + " não encontrada"));
     }
 
     @Transactional
@@ -115,7 +115,7 @@ public class ReservaService {
 
         Reserva reserva = reservaRepository.findById(reservaId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException(
-                        "Reserva com id " + reservaId + " não encontrado"));;
+                        "Reserva com id " + reservaId + " não encontrada"));;
 
         if (reserva.getStatus() != StatusReserva.PENDENTE) {
             throw new RegraNegocioException(
@@ -157,7 +157,7 @@ public class ReservaService {
 
         Reserva reserva = reservaRepository.findById(reservaId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException(
-                        "Reserva com id " + reservaId + " não encontrado"));;
+                        "Reserva com id " + reservaId + " não encontrada"));;
 
         StatusReserva status = reserva.getStatus();
         if (status != StatusReserva.PENDENTE && status != StatusReserva.CONFIRMADA) {
