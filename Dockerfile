@@ -10,7 +10,7 @@ RUN chmod +x mvnw && ./mvnw dependency:go-offline -B
 
 # 2) Depois o código-fonte, e gera o jar
 COPY src src
-RUN ./mvnw package -DskipTests -B
+RUN ./mvnw package -B
 
 # ===== Estágio 2: RUNTIME (só o necessário pra RODAR) =====
 FROM eclipse-temurin:21-jre
