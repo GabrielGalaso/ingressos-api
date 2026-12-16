@@ -3,6 +3,8 @@ package io.github.gabrielgalaso.ingressos_api.controller;
 import io.github.gabrielgalaso.ingressos_api.dto.EventoRequestDTO;
 import io.github.gabrielgalaso.ingressos_api.dto.EventoResponseDTO;
 import io.github.gabrielgalaso.ingressos_api.service.EventoService;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -11,6 +13,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+@Tag(name = "Eventos")
 @RestController
 @RequestMapping("/eventos")
 @RequiredArgsConstructor
@@ -28,6 +31,7 @@ public class EventoController {
         return ResponseEntity.ok(eventoService.findById(id));
     }
 
+    @ApiResponse(responseCode = "201", description = "Evento criado")
     @PostMapping
     public ResponseEntity<EventoResponseDTO> save (@RequestBody @Valid EventoRequestDTO eventoRequestDTO){
         return new ResponseEntity<>(eventoService.save(eventoRequestDTO), HttpStatus.CREATED);
