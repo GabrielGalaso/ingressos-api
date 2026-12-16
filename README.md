@@ -26,9 +26,8 @@ cd ingressos-api
 docker compose up -d --build
 ```
 
-A primeira subida pode levar alguns minutos, porque o MySQL cria o banco do zero. Acompanhe com `docker compose ps` até os dois containers aparecerem como `healthy`:
+A primeira subida pode levar alguns minutos, porque o MySQL cria o banco do zero. Acompanhe com `docker compose ps` até os dois containers aparecerem como `healthy`.
 
-![Containers da API e do MySQL com status healthy](docs/images/docker-healthy.png)
 
 | Endereço | O que é |
 |---|---|
