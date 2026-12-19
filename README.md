@@ -1,11 +1,14 @@
 # 🎟️ API de Venda de Ingressos
 
-API REST para venda de ingressos com assento marcado. O cliente escolhe os assentos, tem 10 minutos para pagar e recebe os ingressos. O ponto central do projeto é garantir que **um assento nunca seja vendido duas vezes**, mesmo com várias pessoas tentando ao mesmo tempo.
+API REST para venda de ingressos com assento marcado. O cliente escolhe os assentos, tem 10 minutos para pagar e recebe os ingressos, que podem ser baixados em PDF com QR code. O ponto central do projeto é garantir que **um assento nunca seja vendido duas vezes**, mesmo com várias pessoas tentando ao mesmo tempo.
+
+A API foi publicada na **AWS** (EC2, RDS, S3 e ECR). Veja [Deploy na AWS](#deploy-na-aws).
 
 ![Java](https://img.shields.io/badge/Java-21-orange)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2-brightgreen)
 ![MySQL](https://img.shields.io/badge/MySQL-8.4-blue)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED)
+![AWS](https://img.shields.io/badge/AWS-EC2%20%7C%20RDS%20%7C%20S3-FF9900)
 
 
 ## Tecnologias
@@ -15,6 +18,8 @@ API REST para venda de ingressos com assento marcado. O cliente escolhe os assen
 - **JUnit**, **Mockito** e **Testcontainers**
 - **Swagger / OpenAPI** com springdoc
 - **Docker** e **Docker Compose**
+- **AWS**: EC2, RDS, S3, ECR, IAM, Systems Manager (Parameter Store e Session Manager)
+- **OpenPDF** e **ZXing** para o ingresso em PDF com QR code
 
 ## Como rodar
 
@@ -74,6 +79,7 @@ Quando a reserva expira ou é cancelada, os assentos voltam a ficar disponíveis
 | `GET` | `/reservas/{id}` | Busca uma reserva |
 | `POST` | `/reservas/{id}/pagamento` | Paga (simulado) e emite os ingressos |
 | `POST` | `/reservas/{id}/cancelamento` | Cancela a reserva |
+| `POST` | `/ingressos/{codigo}/pdf` | Gera o ingresso em PDF com QR code e devolve um link válido por 10 minutos |
 
 <details>
 <summary><b>Exemplo: reservar dois assentos</b></summary>
@@ -151,13 +157,57 @@ Um teste automatizado dispara duas requisições HTTP simultâneas, repete a dis
 
 
 
+## Deploy na AWS
+
+```mermaid
+flowchart LR
+    U[Navegador ou Swagger] -->|HTTP 8080| EC2
+    U -.->|link temporário| S3
+    subgraph AWS["AWS (us-east-2)"]
+        ECR[(ECR: imagem Docker)]
+        EC2[EC2: container da API]
+        RDS[(RDS MySQL: privado)]
+        S3[(S3: PDFs privados)]
+        SSM[Parameter Store: senha]
+    end
+    ECR -->|docker pull| EC2
+    EC2 -->|3306| RDS
+    EC2 -->|IAM Role| S3
+    EC2 -->|IAM Role| SSM
+```
+
+| Serviço | Uso no projeto |
+|---|---|
+| **ECR** | Guarda as imagens Docker versionadas (`v1`, `v2`) |
+| **EC2** | Amazon Linux 2023 com Docker, rodando o container da API |
+| **RDS** | MySQL 8.4 gerenciado, criptografado e sem acesso público |
+| **S3** | Bucket privado com os PDFs dos ingressos |
+| **Parameter Store** | Senha e endereço do banco, fora do código e da imagem |
+| **IAM Role** | Dá à EC2 permissão para baixar a imagem, ler os parâmetros e gravar no S3, sem access key |
+| **Session Manager** | Terminal na EC2 pelo navegador, sem porta 22 aberta |
+
+**Segurança**
+
+- O banco só aceita conexões do Security Group da aplicação.
+- A porta da API é liberada só para o meu IP, porque ainda não há autenticação.
+- O bucket bloqueia acesso público. O PDF é entregue por um **link assinado** que expira em 10 minutos.
+- A role da EC2 só lê e grava na pasta `ingressos/` do bucket (menor privilégio).
+
+**Como é feito o deploy**
+
+1. Gero a imagem no meu PC e envio para o ECR com uma tag de versão.
+2. Na EC2, um script busca a senha no Parameter Store, baixa a imagem e sobe o container.
+3. O Flyway aplica as migrations no RDS na primeira subida.
+
+Para economizar créditos, a EC2 e o RDS ficam desligados quando não estou usando, então a API não fica no ar o tempo todo.
+
 ## Testes
 
-São 21 testes: 7 unitários e 14 de integração.
+São 22 testes: 8 unitários e 14 de integração.
 
 | Comando | O que roda | Precisa do Docker? |
 |---|---|---|
-| `./mvnw test` | Testes unitários das regras de reserva | Não |
+| `./mvnw test` | Testes unitários das regras de reserva e da geração do PDF | Não |
 | `./mvnw verify` | Unitários e integração com MySQL real | Sim |
 
 No Windows, use `.\mvnw.cmd`. Para rodar os testes é preciso ter o Java 21 instalado.
@@ -172,10 +222,15 @@ No Windows, use `.\mvnw.cmd`. Para rodar os testes é preciso ter o Java 21 inst
 | Testes `*Test` e `*IT` separados | O build da imagem roda os unitários, que não dependem de Docker. Os de integração ficam no `verify` |
 | Valor gravado na reserva e no ingresso | Se o preço do setor mudar, as compras antigas mantêm o valor pago |
 | DTOs separados das entidades | O CPF, por exemplo, nunca aparece nas respostas |
+| Link assinado do S3 em vez de bucket público | O ingresso de um cliente não pode ser baixado por quem adivinhar o endereço |
+| PDF gerado em memória | O container não depende de disco local, que é descartável |
+| IAM Role em vez de access key | Não existe chave fixa para vazar. As credenciais são temporárias e renovadas pela AWS |
+| Senha no Parameter Store | A senha não fica no GitHub, na imagem nem no script de deploy |
 
 ## Próximos passos
 
-- [ ] Deploy na AWS (EC2, RDS e S3)
+- [x] Deploy na AWS (EC2, RDS, S3 e ECR)
+- [x] Ingresso em PDF com QR code
 - [ ] Autenticação com JWT
 - [ ] CI/CD com GitHub Actions
 - [ ] Proteger o limite de 4 ingressos contra requisições simultâneas do mesmo cliente
