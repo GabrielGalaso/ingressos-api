@@ -36,6 +36,12 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(erro);
     }
 
+    @ExceptionHandler(CredenciaisInvalidasException.class)
+    public ResponseEntity<ErroResposta> tratarCredenciaisInvalidas(CredenciaisInvalidasException ex) {
+        ErroResposta erro = new ErroResposta(401, ex.getMessage(), List.of());
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(erro);
+    }
+
     @ExceptionHandler(ConflitoException.class)
     public ResponseEntity<ErroResposta> tratarConflito(ConflitoException ex) {
         ErroResposta erro = new ErroResposta(409, ex.getMessage(), List.of());

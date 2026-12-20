@@ -141,6 +141,7 @@ class ReservaConcorrenciaIT { // SEM @Transactional, de propósito
         cliente.setNome(nome);
         cliente.setEmail(email);
         cliente.setCpf(cpf);
+        cliente.setSenha("hash-qualquer"); // a coluna agora é obrigatória
         return clienteRepository.save(cliente);
     }
 }

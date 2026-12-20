@@ -59,6 +59,7 @@ class ReservaRepositoryIT {
         cliente.setNome("Cliente Teste");
         cliente.setEmail("teste@email.com");
         cliente.setCpf("52998224725");
+        cliente.setSenha("hash-qualquer"); // a coluna agora é obrigatória
         clienteRepository.save(cliente);
     }
 

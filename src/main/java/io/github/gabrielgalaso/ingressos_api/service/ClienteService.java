@@ -3,10 +3,12 @@ package io.github.gabrielgalaso.ingressos_api.service;
 import io.github.gabrielgalaso.ingressos_api.dto.ClienteRequestDTO;
 import io.github.gabrielgalaso.ingressos_api.dto.ClienteResponseDTO;
 import io.github.gabrielgalaso.ingressos_api.entity.Cliente;
+import io.github.gabrielgalaso.ingressos_api.entity.Perfil;
 import io.github.gabrielgalaso.ingressos_api.exception.ConflitoException;
 import io.github.gabrielgalaso.ingressos_api.exception.RecursoNaoEncontradoException;
 import io.github.gabrielgalaso.ingressos_api.repository.ClienteRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 
@@ -15,6 +17,7 @@ import org.springframework.stereotype.Service;
 public class ClienteService {
 
     private final ClienteRepository clienteRepository;
+    private final PasswordEncoder passwordEncoder;
 
     public ClienteResponseDTO save(ClienteRequestDTO dto) {
         if (clienteRepository.existsByEmail(dto.email())) {
@@ -29,6 +32,8 @@ public class ClienteService {
         cliente.setNome(dto.nome());
         cliente.setEmail(dto.email());
         cliente.setCpf(dto.cpf());
+        cliente.setSenha(passwordEncoder.encode(dto.senha()));
+        cliente.setPerfil(Perfil.CLIENTE);
 
         Cliente salvo = clienteRepository.save(cliente);
         return ClienteResponseDTO.from(salvo);
