@@ -31,3 +31,5 @@ jobs:
 
       - name: Rodar todos os testes
         run: ./mvnw -B verify
+        env:
+          SPRING_JPA_SHOW_SQL: 'false'
