@@ -9,6 +9,7 @@ A API foi publicada na **AWS** (EC2, RDS, S3 e ECR). Veja [Deploy na AWS](#deplo
 ![MySQL](https://img.shields.io/badge/MySQL-8.4-blue)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED)
 ![AWS](https://img.shields.io/badge/AWS-EC2%20%7C%20RDS%20%7C%20S3-FF9900)
+[![CI](https://github.com/GabrielGalaso/ingressos-api/actions/workflows/ci.yml/badge.svg)](https://github.com/GabrielGalaso/ingressos-api/actions/workflows/ci.yml)
 
 
 ## Tecnologias
