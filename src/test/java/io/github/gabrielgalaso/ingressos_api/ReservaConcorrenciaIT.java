@@ -2,6 +2,7 @@ package io.github.gabrielgalaso.ingressos_api;
 
 import io.github.gabrielgalaso.ingressos_api.entity.*;
 import io.github.gabrielgalaso.ingressos_api.repository.*;
+import io.github.gabrielgalaso.ingressos_api.service.TokenService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -37,6 +38,7 @@ class ReservaConcorrenciaIT { // SEM @Transactional, de propósito
     @Autowired private AssentoRepository assentoRepository;
     @Autowired private ClienteRepository clienteRepository;
     @Autowired private ReservaRepository reservaRepository;
+    @Autowired private TokenService tokenService;
 
     private final HttpClient http = HttpClient.newBuilder()
             .version(HttpClient.Version.HTTP_1_1)
@@ -123,13 +125,16 @@ class ReservaConcorrenciaIT { // SEM @Transactional, de propósito
 
     // ===== AJUDANTES =====
     private CompletableFuture<HttpResponse<String>> reservar(Cliente cliente) {
+        // o cliente não vai mais no corpo: ele sai do token
         String json = """
-                {"clienteId": %d, "assentoIds": [%d]}
-                """.formatted(cliente.getId(), assento.getId());
+                {"assentoIds": [%d]}
+                """.formatted(assento.getId());
+        String token = tokenService.gerar(cliente).token();
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create("http://localhost:" + porta + "/reservas"))
                 .header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + token)
                 .POST(HttpRequest.BodyPublishers.ofString(json))
                 .build();
 

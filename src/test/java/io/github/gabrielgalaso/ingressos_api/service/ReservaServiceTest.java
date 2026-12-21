@@ -3,6 +3,7 @@ package io.github.gabrielgalaso.ingressos_api.service;
 import io.github.gabrielgalaso.ingressos_api.dto.ReservaRequestDTO;
 import io.github.gabrielgalaso.ingressos_api.dto.ReservaResponseDTO;
 import io.github.gabrielgalaso.ingressos_api.entity.*;
+import io.github.gabrielgalaso.ingressos_api.exception.AcessoNegadoException;
 import io.github.gabrielgalaso.ingressos_api.exception.ConflitoException;
 import io.github.gabrielgalaso.ingressos_api.exception.RecursoNaoEncontradoException;
 import io.github.gabrielgalaso.ingressos_api.exception.RegraNegocioException;
@@ -53,10 +54,10 @@ class ReservaServiceTest {
     @Test
     @DisplayName("Regra 1: cliente inexistente lança RecursoNaoEncontradoException")
     void deveLancarExcecaoQuandoClienteNaoExiste() {
-        ReservaRequestDTO dto = new ReservaRequestDTO(99L, List.of(1L));
+        ReservaRequestDTO dto = new ReservaRequestDTO(List.of(1L));
         when(clienteRepository.findById(99L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> reservaService.criar(dto))
+        assertThatThrownBy(() -> reservaService.criar(99L, dto))
                 .isInstanceOf(RecursoNaoEncontradoException.class)
                 .hasMessageContaining("99");
 
@@ -67,13 +68,13 @@ class ReservaServiceTest {
     @DisplayName("Regra 2: assento inexistente lança RecursoNaoEncontradoException")
     void deveLancarExcecaoQuandoAssentoNaoExiste() {
         // pede 2 assentos, mas o banco só acha 1
-        ReservaRequestDTO dto = new ReservaRequestDTO(1L, List.of(1L, 2L));
+        ReservaRequestDTO dto = new ReservaRequestDTO(List.of(1L, 2L));
         Assento a1 = criarAssento(1L, show);
 
         when(clienteRepository.findById(1L)).thenReturn(Optional.of(cliente));
         when(assentoRepository.findAllById(dto.assentoIds())).thenReturn(List.of(a1));
 
-        assertThatThrownBy(() -> reservaService.criar(dto))
+        assertThatThrownBy(() -> reservaService.criar(1L, dto))
                 .isInstanceOf(RecursoNaoEncontradoException.class)
                 .hasMessageContaining("assentos");
 
@@ -83,7 +84,7 @@ class ReservaServiceTest {
     @Test
     @DisplayName("Regra 3: assentos de eventos diferentes lançam RegraNegocioException")
     void deveLancarExcecaoQuandoAssentosSaoDeEventosDiferentes() {
-        ReservaRequestDTO dto = new ReservaRequestDTO(1L, List.of(1L, 2L));
+        ReservaRequestDTO dto = new ReservaRequestDTO(List.of(1L, 2L));
         Evento outroShow = criarEvento(2L, LocalDateTime.now().plusDays(30));
         Assento a1 = criarAssento(1L, show);
         Assento a2 = criarAssento(2L, outroShow);
@@ -91,7 +92,7 @@ class ReservaServiceTest {
         when(clienteRepository.findById(1L)).thenReturn(Optional.of(cliente));
         when(assentoRepository.findAllById(dto.assentoIds())).thenReturn(List.of(a1, a2));
 
-        assertThatThrownBy(() -> reservaService.criar(dto))
+        assertThatThrownBy(() -> reservaService.criar(1L, dto))
                 .isInstanceOf(RegraNegocioException.class)
                 .hasMessageContaining("mesmo evento");
 
@@ -101,14 +102,14 @@ class ReservaServiceTest {
     @Test
     @DisplayName("Regra 4: evento que já aconteceu lança RegraNegocioException")
     void deveLancarExcecaoQuandoEventoJaAconteceu() {
-        ReservaRequestDTO dto = new ReservaRequestDTO(1L, List.of(1L));
+        ReservaRequestDTO dto = new ReservaRequestDTO(List.of(1L));
         Evento showPassado = criarEvento(3L, LocalDateTime.now().minusDays(1));
         Assento a1 = criarAssento(1L, showPassado);
 
         when(clienteRepository.findById(1L)).thenReturn(Optional.of(cliente));
         when(assentoRepository.findAllById(dto.assentoIds())).thenReturn(List.of(a1));
 
-        assertThatThrownBy(() -> reservaService.criar(dto))
+        assertThatThrownBy(() -> reservaService.criar(1L, dto))
                 .isInstanceOf(RegraNegocioException.class)
                 .hasMessageContaining("já aconteceu");
 
@@ -118,7 +119,7 @@ class ReservaServiceTest {
     @Test
     @DisplayName("Regra 5: assento indisponível lança ConflitoException")
     void deveLancarExcecaoQuandoAssentoIndisponivel() {
-        ReservaRequestDTO dto = new ReservaRequestDTO(1L, List.of(1L, 2L));
+        ReservaRequestDTO dto = new ReservaRequestDTO(List.of(1L, 2L));
         Assento a1 = criarAssento(1L, show);
         Assento a2 = criarAssento(2L, show);
         a2.setStatus(StatusAssento.VENDIDO);
@@ -126,7 +127,7 @@ class ReservaServiceTest {
         when(clienteRepository.findById(1L)).thenReturn(Optional.of(cliente));
         when(assentoRepository.findAllById(dto.assentoIds())).thenReturn(List.of(a1, a2));
 
-        assertThatThrownBy(() -> reservaService.criar(dto))
+        assertThatThrownBy(() -> reservaService.criar(1L, dto))
                 .isInstanceOf(ConflitoException.class)
                 .hasMessageContaining("A2");
 
@@ -137,7 +138,7 @@ class ReservaServiceTest {
     @DisplayName("Regra 6: passar de 4 ingressos no evento lança RegraNegocioException")
     void deveLancarExcecaoQuandoPassaDoLimitePorEvento() {
         // já tem 3 e pede mais 2 = 5
-        ReservaRequestDTO dto = new ReservaRequestDTO(1L, List.of(1L, 2L));
+        ReservaRequestDTO dto = new ReservaRequestDTO(List.of(1L, 2L));
         Assento a1 = criarAssento(1L, show);
         Assento a2 = criarAssento(2L, show);
 
@@ -145,7 +146,7 @@ class ReservaServiceTest {
         when(assentoRepository.findAllById(dto.assentoIds())).thenReturn(List.of(a1, a2));
         when(reservaRepository.contarAssentosDoClienteNoEvento(1L, 1L, STATUS_QUE_CONTAM)).thenReturn(3L);
 
-        assertThatThrownBy(() -> reservaService.criar(dto))
+        assertThatThrownBy(() -> reservaService.criar(1L, dto))
                 .isInstanceOf(RegraNegocioException.class)
                 .hasMessageContaining("Limite de 4");
 
@@ -156,7 +157,7 @@ class ReservaServiceTest {
     @DisplayName("Caminho feliz: cria a reserva PENDENTE e marca os assentos como RESERVADO")
     void deveCriarReservaQuandoTodasAsRegrasPassam() {
         // já tem 2 e pede mais 2 = 4, exatamente no limite
-        ReservaRequestDTO dto = new ReservaRequestDTO(1L, List.of(1L, 2L));
+        ReservaRequestDTO dto = new ReservaRequestDTO(List.of(1L, 2L));
         Assento a1 = criarAssento(1L, show);
         Assento a2 = criarAssento(2L, show);
 
@@ -165,7 +166,7 @@ class ReservaServiceTest {
         when(reservaRepository.contarAssentosDoClienteNoEvento(1L, 1L, STATUS_QUE_CONTAM)).thenReturn(2L);
         when(reservaRepository.save(any(Reserva.class))).thenAnswer(chamada -> chamada.getArgument(0));
 
-        ReservaResponseDTO resposta = reservaService.criar(dto);
+        ReservaResponseDTO resposta = reservaService.criar(1L, dto);
 
         assertThat(resposta.status()).isEqualTo(StatusReserva.PENDENTE);
         assertThat(resposta.valorTotal()).isEqualByComparingTo("200.00");
@@ -175,7 +176,44 @@ class ReservaServiceTest {
         verify(reservaRepository).save(any(Reserva.class));
     }
 
+    @Test
+    @DisplayName("Pagar a reserva de outro cliente lança AcessoNegadoException")
+    void deveImpedirPagarReservaDeOutroCliente() {
+        Reserva reservaDaAna = reservaDoCliente(1L);
+        when(reservaRepository.findById(10L)).thenReturn(Optional.of(reservaDaAna));
+
+        // o cliente 2 tenta pagar a reserva do cliente 1
+        assertThatThrownBy(() -> reservaService.pagar(10L, 2L))
+                .isInstanceOf(AcessoNegadoException.class);
+
+        assertThat(reservaDaAna.getStatus()).isEqualTo(StatusReserva.PENDENTE);
+        verify(ingressoRepository, never()).saveAll(any());
+    }
+
+    @Test
+    @DisplayName("Cancelar a reserva de outro cliente lança AcessoNegadoException")
+    void deveImpedirCancelarReservaDeOutroCliente() {
+        Reserva reservaDaAna = reservaDoCliente(1L);
+        when(reservaRepository.findById(10L)).thenReturn(Optional.of(reservaDaAna));
+
+        assertThatThrownBy(() -> reservaService.cancelar(10L, 2L))
+                .isInstanceOf(AcessoNegadoException.class);
+
+        assertThat(reservaDaAna.getStatus()).isEqualTo(StatusReserva.PENDENTE);
+    }
+
     // ===== AJUDANTES =====
+    private Reserva reservaDoCliente(Long clienteId) {
+        Cliente dono = new Cliente();
+        dono.setId(clienteId);
+
+        Reserva reserva = new Reserva();
+        reserva.setId(10L);
+        reserva.setCliente(dono);
+        reserva.setStatus(StatusReserva.PENDENTE);
+        return reserva;
+    }
+
     private Evento criarEvento(Long id, LocalDateTime dataHora) {
         Evento evento = new Evento();
         evento.setId(id);

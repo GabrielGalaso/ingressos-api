@@ -4,9 +4,11 @@ import io.github.gabrielgalaso.ingressos_api.dto.ClienteRequestDTO;
 import io.github.gabrielgalaso.ingressos_api.dto.ClienteResponseDTO;
 import io.github.gabrielgalaso.ingressos_api.entity.Cliente;
 import io.github.gabrielgalaso.ingressos_api.entity.Perfil;
+import io.github.gabrielgalaso.ingressos_api.exception.AcessoNegadoException;
 import io.github.gabrielgalaso.ingressos_api.exception.ConflitoException;
 import io.github.gabrielgalaso.ingressos_api.exception.RecursoNaoEncontradoException;
 import io.github.gabrielgalaso.ingressos_api.repository.ClienteRepository;
+import io.github.gabrielgalaso.ingressos_api.security.UsuarioLogado;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -39,7 +41,11 @@ public class ClienteService {
         return ClienteResponseDTO.from(salvo);
     }
 
-    public ClienteResponseDTO findById(long id){
+    public ClienteResponseDTO findById(Long id, UsuarioLogado usuario) {
+        if (!usuario.podeAcessarCliente(id)) {
+            throw new AcessoNegadoException("Você só pode ver os seus próprios dados");
+        }
+
         return clienteRepository.findById(id)
                 .map(ClienteResponseDTO::from)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Cliente com id " + id + " não encontrado"));
