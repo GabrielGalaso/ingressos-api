@@ -42,6 +42,12 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(erro);
     }
 
+    @ExceptionHandler(AcessoNegadoException.class)
+    public ResponseEntity<ErroResposta> tratarAcessoNegado(AcessoNegadoException ex) {
+        ErroResposta erro = new ErroResposta(403, ex.getMessage(), List.of());
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(erro);
+    }
+
     @ExceptionHandler(ConflitoException.class)
     public ResponseEntity<ErroResposta> tratarConflito(ConflitoException ex) {
         ErroResposta erro = new ErroResposta(409, ex.getMessage(), List.of());

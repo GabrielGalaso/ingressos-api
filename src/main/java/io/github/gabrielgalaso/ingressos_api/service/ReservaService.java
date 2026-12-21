@@ -6,6 +6,7 @@ import io.github.gabrielgalaso.ingressos_api.dto.IngressoResponseDTO;
 import io.github.gabrielgalaso.ingressos_api.dto.ReservaRequestDTO;
 import io.github.gabrielgalaso.ingressos_api.dto.ReservaResponseDTO;
 import io.github.gabrielgalaso.ingressos_api.entity.*;
+import io.github.gabrielgalaso.ingressos_api.exception.AcessoNegadoException;
 import io.github.gabrielgalaso.ingressos_api.exception.ConflitoException;
 import io.github.gabrielgalaso.ingressos_api.exception.RecursoNaoEncontradoException;
 import io.github.gabrielgalaso.ingressos_api.exception.RegraNegocioException;
@@ -36,12 +37,12 @@ public class ReservaService {
     private final IngressoRepository ingressoRepository;
 
     @Transactional
-    public ReservaResponseDTO criar(ReservaRequestDTO dto) {
+    public ReservaResponseDTO criar(Long clienteId, ReservaRequestDTO dto) {
 
-        // Regra 1: o cliente existe
-        Cliente cliente = clienteRepository.findById(dto.clienteId())
+        // Regra 1: o cliente existe (o id vem do token)
+        Cliente cliente = clienteRepository.findById(clienteId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException(
-                        "Cliente com id " + dto.clienteId() + " não encontrado"));
+                        "Cliente com id " + clienteId + " não encontrado"));
 
         // Regra 2: todos os assentos existem
         List<Assento> assentos = assentoRepository.findAllById(dto.assentoIds());
@@ -104,18 +105,14 @@ public class ReservaService {
         return ReservaResponseDTO.from(reservaRepository.save(reserva));
     }
 
-    public ReservaResponseDTO findById(long id){
-        return reservaRepository.findById(id)
-                .map(ReservaResponseDTO::from)
-                .orElseThrow(() -> new RecursoNaoEncontradoException("Reserva com id " + id + " não encontrada"));
+    public ReservaResponseDTO findById(Long id, Long clienteId) {
+        return ReservaResponseDTO.from(buscarDoCliente(id, clienteId));
     }
 
     @Transactional
-    public List<IngressoResponseDTO> pagar(Long reservaId) {
+    public List<IngressoResponseDTO> pagar(Long reservaId, Long clienteId) {
 
-        Reserva reserva = reservaRepository.findById(reservaId)
-                .orElseThrow(() -> new RecursoNaoEncontradoException(
-                        "Reserva com id " + reservaId + " não encontrada"));;
+        Reserva reserva = buscarDoCliente(reservaId, clienteId);
 
         if (reserva.getStatus() != StatusReserva.PENDENTE) {
             throw new RegraNegocioException(
@@ -153,11 +150,9 @@ public class ReservaService {
     private static final int HORAS_MINIMAS_PARA_CANCELAR = 48;
 
     @Transactional
-    public ReservaResponseDTO cancelar(Long reservaId) {
+    public ReservaResponseDTO cancelar(Long reservaId, Long clienteId) {
 
-        Reserva reserva = reservaRepository.findById(reservaId)
-                .orElseThrow(() -> new RecursoNaoEncontradoException(
-                        "Reserva com id " + reservaId + " não encontrada"));;
+        Reserva reserva = buscarDoCliente(reservaId, clienteId);
 
         StatusReserva status = reserva.getStatus();
         if (status != StatusReserva.PENDENTE && status != StatusReserva.CONFIRMADA) {
@@ -179,5 +174,17 @@ public class ReservaService {
         reserva.getAssentos().forEach(a -> a.setStatus(StatusAssento.DISPONIVEL));
 
         return ReservaResponseDTO.from(reserva);
+    }
+
+    // Busca a reserva e confere se ela é de quem está logado
+    private Reserva buscarDoCliente(Long reservaId, Long clienteId) {
+        Reserva reserva = reservaRepository.findById(reservaId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException(
+                        "Reserva com id " + reservaId + " não encontrada"));
+
+        if (!reserva.getCliente().getId().equals(clienteId)) {
+            throw new AcessoNegadoException("Esta reserva pertence a outro cliente");
+        }
+        return reserva;
     }
 }
