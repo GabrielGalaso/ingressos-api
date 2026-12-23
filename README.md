@@ -2,7 +2,7 @@
 
 API REST para venda de ingressos com assento marcado. O cliente faz login, escolhe os assentos, tem 10 minutos para pagar e recebe os ingressos, que podem ser baixados em PDF com QR code. O ponto central do projeto é garantir que **um assento nunca seja vendido duas vezes**, mesmo com várias pessoas tentando ao mesmo tempo.
 
-A API foi publicada na **AWS** (EC2, RDS, S3 e ECR). Veja [Deploy na AWS](#deploy-na-aws).
+A API foi publicada na **AWS** (EC2, RDS, S3, SQS e ECR). Veja [Deploy na AWS](#deploy-na-aws).
 
 ![Java](https://img.shields.io/badge/Java-21-orange)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2-brightgreen)
@@ -21,7 +21,7 @@ A API foi publicada na **AWS** (EC2, RDS, S3 e ECR). Veja [Deploy na AWS](#deplo
 - **Swagger / OpenAPI** com springdoc
 - **Docker** e **Docker Compose**
 - **GitHub Actions** para rodar todos os testes a cada push e pull request
-- **AWS**: EC2, RDS, S3, ECR, IAM, Systems Manager (Parameter Store e Session Manager)
+- **AWS**: EC2, RDS, S3, SQS, ECR, IAM, Systems Manager (Parameter Store e Session Manager)
 - **OpenPDF** e **ZXing** para o ingresso em PDF com QR code
 
 ## Como rodar
@@ -88,6 +88,24 @@ stateDiagram-v2
 
 Quando a reserva expira ou é cancelada, os assentos voltam a ficar disponíveis.
 
+### PDF em segundo plano com SQS
+
+O pagamento não espera o PDF ficar pronto. Ele confirma a compra, e o PDF é gerado depois, por uma fila:
+
+```mermaid
+flowchart LR
+    P[POST /reservas/id/pagamento] -->|depois do commit| F[(SQS: ingressos-pdf)]
+    F -->|long polling| C[Consumidor na API]
+    C -->|gera PDF + QR code| S3[(S3)]
+    C -.->|falhou 3 vezes| D[(DLQ: ingressos-pdf-dlq)]
+    U[GET /ingressos/codigo/pdf] -->|link de 10 min| S3
+```
+
+- O pagamento responde rápido, e uma falha no S3 não desfaz a compra.
+- Se a geração falhar, a mensagem volta para a fila e é tentada de novo. Depois de 3 falhas, ela vai para a **DLQ** (fila de erro), para análise.
+- Enquanto o PDF não fica pronto, `GET /ingressos/{codigo}/pdf` responde `409`. A lista de ingressos mostra `pdfDisponivel`.
+- Localmente a fila fica desligada (`SQS_HABILITADO=false`).
+
 ### Regras de negócio
 
 - A reserva aceita só assentos disponíveis, todos do mesmo evento, e o evento precisa ser futuro.
@@ -115,7 +133,7 @@ Quando a reserva expira ou é cancelada, os assentos voltam a ficar disponíveis
 | `GET` | `/reservas/{id}` | CLIENTE (dono) | Busca uma reserva |
 | `POST` | `/reservas/{id}/pagamento` | CLIENTE (dono) | Paga (simulado) e emite os ingressos |
 | `POST` | `/reservas/{id}/cancelamento` | CLIENTE (dono) | Cancela a reserva |
-| `POST` | `/ingressos/{codigo}/pdf` | CLIENTE (dono) | Gera o ingresso em PDF com QR code e devolve um link válido por 10 minutos |
+| `GET` | `/ingressos/{codigo}/pdf` | CLIENTE (dono) | Devolve um link de 10 minutos para o PDF com QR code (gerado em segundo plano) |
 
 <details>
 <summary><b>Exemplo: reservar dois assentos</b></summary>
@@ -164,7 +182,7 @@ Todo erro tratado pela API segue o mesmo formato:
 | `401` | Sem token, token inválido ou expirado, ou e-mail e senha errados |
 | `403` | Logado, mas sem permissão (perfil errado ou recurso de outro cliente) |
 | `404` | Recurso não encontrado |
-| `409` | Assento indisponível, disputa pelo mesmo assento ou cadastro duplicado |
+| `409` | Assento indisponível, disputa pelo mesmo assento, cadastro duplicado ou PDF ainda em geração |
 | `422` | Regra de negócio violada |
 
 ## Modelo de dados
@@ -205,22 +223,25 @@ flowchart LR
         EC2[EC2: container da API]
         RDS[(RDS MySQL: privado)]
         S3[(S3: PDFs privados)]
-        SSM[Parameter Store: senha]
+        SQS[(SQS: fila de PDFs + DLQ)]
+        SSM[Parameter Store: segredos]
     end
     ECR -->|docker pull| EC2
     EC2 -->|3306| RDS
     EC2 -->|IAM Role| S3
+    EC2 -->|IAM Role| SQS
     EC2 -->|IAM Role| SSM
 ```
 
 | Serviço | Uso no projeto |
 |---|---|
-| **ECR** | Guarda as imagens Docker versionadas (`v1`, `v2`) |
+| **ECR** | Guarda as imagens Docker versionadas (`v1` a `v4`) |
 | **EC2** | Amazon Linux 2023 com Docker, rodando o container da API |
 | **RDS** | MySQL 8.4 gerenciado, criptografado e sem acesso público |
 | **S3** | Bucket privado com os PDFs dos ingressos |
-| **Parameter Store** | Senha e endereço do banco, fora do código e da imagem |
-| **IAM Role** | Dá à EC2 permissão para baixar a imagem, ler os parâmetros e gravar no S3, sem access key |
+| **SQS** | Fila `ingressos-pdf` para gerar os PDFs em segundo plano, com a fila de erro `ingressos-pdf-dlq` |
+| **Parameter Store** | Endereço e senha do banco, chave de assinatura do JWT e credenciais do admin, fora do código e da imagem |
+| **IAM Role** | Dá à EC2 permissão para baixar a imagem, ler os parâmetros, usar a fila e gravar no S3, sem access key |
 | **Session Manager** | Terminal na EC2 pelo navegador, sem porta 22 aberta |
 
 **Segurança**
@@ -228,23 +249,24 @@ flowchart LR
 - O banco só aceita conexões do Security Group da aplicação.
 - Mesmo com login, a porta da API continua liberada só para o meu IP, porque é um projeto de demonstração.
 - O bucket bloqueia acesso público. O PDF é entregue por um **link assinado** que expira em 10 minutos.
-- A role da EC2 só lê e grava na pasta `ingressos/` do bucket (menor privilégio).
+- A role da EC2 só lê e grava na pasta `ingressos/` do bucket e só usa a fila `ingressos-pdf` (menor privilégio).
+- A chave que assina os tokens fica no Parameter Store. Um token gerado em outro ambiente é recusado.
 
 **Como é feito o deploy**
 
 1. Gero a imagem no meu PC e envio para o ECR com uma tag de versão.
-2. Na EC2, um script busca a senha no Parameter Store, baixa a imagem e sobe o container.
-3. O Flyway aplica as migrations no RDS na primeira subida.
+2. Na EC2, um script busca os segredos no Parameter Store, baixa a imagem e sobe o container.
+3. O Flyway aplica as migrations novas no RDS, e o admin é criado na primeira subida.
 
 Para economizar créditos, a EC2 e o RDS ficam desligados quando não estou usando, então a API não fica no ar o tempo todo.
 
 ## Testes
 
-São 40 testes: 18 unitários e 22 de integração. O **GitHub Actions** roda todos a cada push e em cada pull request.
+São 50 testes: 28 unitários e 22 de integração. O **GitHub Actions** roda todos a cada push e em cada pull request.
 
 | Comando | O que roda | Precisa do Docker? |
 |---|---|---|
-| `./mvnw test` | Testes unitários: regras de reserva, login, token, admin e PDF | Não |
+| `./mvnw test` | Testes unitários: regras de reserva, login, token, admin, PDF e fila | Não |
 | `./mvnw verify` | Unitários e integração com MySQL real (inclui segurança e concorrência por HTTP) | Sim |
 
 No Windows, use `.\mvnw.cmd`. Para rodar os testes é preciso ter o Java 21 instalado.
@@ -267,6 +289,9 @@ No Windows, use `.\mvnw.cmd`. Para rodar os testes é preciso ter o Java 21 inst
 | Id do cliente lido do token | Antes ele vinha no corpo da reserva, e dava para reservar em nome de outra pessoa |
 | Mesma mensagem para e-mail inexistente e senha errada | Não revela quais e-mails têm conta |
 | Rotas fechadas por padrão (`anyRequest().authenticated()`) | Uma rota nova nasce protegida, mesmo se alguém esquecer de configurá-la |
+| PDF por fila (SQS) em vez de na requisição | O pagamento não depende do S3 e responde rápido. Uma falha vira nova tentativa, não erro para o cliente |
+| Mensagem enviada só depois do commit (`@TransactionalEventListener`) | O consumidor nunca recebe o código de um ingresso que ainda não está no banco |
+| Mensagem apagada só depois do PDF salvo, com DLQ | Nada se perde: o que falha volta para a fila, e o que falha sempre fica guardado na DLQ |
 
 ## Próximos passos
 
@@ -275,7 +300,7 @@ No Windows, use `.\mvnw.cmd`. Para rodar os testes é preciso ter o Java 21 inst
 - [x] Autenticação com JWT e perfis ADMIN e CLIENTE
 - [x] CI com GitHub Actions
 - [ ] Deploy automático (CD)
-- [ ] Geração do PDF em segundo plano com SQS
+- [x] Geração do PDF em segundo plano com SQS
 - [ ] Logs e alarme no CloudWatch
 - [ ] Proteger o limite de 4 ingressos contra requisições simultâneas do mesmo cliente
 

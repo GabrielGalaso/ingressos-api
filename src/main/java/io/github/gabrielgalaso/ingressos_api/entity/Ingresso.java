@@ -41,5 +41,7 @@ public class Ingresso {
 
    @Column(nullable = false)
    private LocalDateTime emitidoEm;
+
+   private LocalDateTime pdfGeradoEm; // fica nulo até a fila gerar o PDF
 }
 
