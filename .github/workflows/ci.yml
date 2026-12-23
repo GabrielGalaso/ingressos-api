@@ -1,10 +1,11 @@
-name: CI
+name: CI/CD
 
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -33,3 +34,80 @@ jobs:
         run: ./mvnw -B verify
         env:
           SPRING_JPA_SHOW_SQL: 'false'
+
+  deploy:
+    name: Deploy na AWS
+    needs: testes
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency: deploy-producao
+
+    env:
+      AWS_REGION: us-east-2
+      REPOSITORIO: ingressos-api
+
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v7
+
+      - name: Entrar na AWS com a chave do usuário github-actions-ingressos
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Gerar e enviar a imagem para o ECR
+        run: |
+          CONTA=$(aws sts get-caller-identity --query Account --output text)
+          REGISTRO="$CONTA.dkr.ecr.$AWS_REGION.amazonaws.com"
+          TAG="sha-${GITHUB_SHA::7}"
+
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRO"
+          docker build --platform linux/amd64 --provenance=false -t "$REGISTRO/$REPOSITORIO:$TAG" .
+          docker push "$REGISTRO/$REPOSITORIO:$TAG"
+
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "Imagem enviada: $REPOSITORIO:$TAG" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Rodar o deploy.sh na EC2 (se ela estiver ligada)
+        run: |
+          ID=$(aws ec2 describe-instances \
+            --filters "Name=tag:Name,Values=ingressos-api" "Name=instance-state-name,Values=running" \
+            --query "Reservations[0].Instances[0].InstanceId" --output text)
+
+          if [ "$ID" = "None" ]; then
+            echo "::warning::A EC2 está desligada. A imagem $TAG foi enviada, mas o deploy não foi feito."
+            echo "EC2 desligada: deploy não feito." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          COMANDO=$(aws ssm send-command \
+            --instance-ids "$ID" \
+            --document-name AWS-RunShellScript \
+            --comment "Deploy $TAG pelo GitHub Actions" \
+            --parameters "commands=bash /home/ssm-user/deploy.sh $TAG" \
+            --query Command.CommandId --output text)
+          echo "Comando $COMANDO enviado para a EC2 $ID"
+
+          STATUS=Pending
+          for tentativa in $(seq 1 60); do
+            sleep 5
+            STATUS=$(aws ssm get-command-invocation --command-id "$COMANDO" --instance-id "$ID" \
+              --query Status --output text 2>/dev/null || echo Pending)
+            echo "[$tentativa] $STATUS"
+            case "$STATUS" in Success|Failed|Cancelled|TimedOut) break ;; esac
+          done
+
+          aws ssm get-command-invocation --command-id "$COMANDO" --instance-id "$ID" \
+            --query "StandardOutputContent" --output text
+
+          if [ "$STATUS" != "Success" ]; then
+            aws ssm get-command-invocation --command-id "$COMANDO" --instance-id "$ID" \
+              --query "StandardErrorContent" --output text
+            echo "::error::O deploy terminou com status $STATUS"
+            exit 1
+          fi
+
+          echo "Deploy de $TAG concluído na EC2 $ID" >> "$GITHUB_STEP_SUMMARY"
