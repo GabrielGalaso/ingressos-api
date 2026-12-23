@@ -208,10 +208,6 @@ Duas pessoas podem ver o mesmo assento disponível no mesmo instante. Para resol
 3. A segunda tenta gravar com a versão 0, o banco não encontra essa linha e a transação inteira é desfeita.
 4. Uma recebe `201` e a outra recebe `409`.
 
-Um teste automatizado dispara duas requisições HTTP simultâneas, repete a disputa 10 vezes e confere que sobra exatamente uma reserva no banco:
-
-
-
 ## Deploy na AWS
 
 ```mermaid
@@ -240,7 +236,7 @@ flowchart LR
 
 | Serviço | Uso no projeto |
 |---|---|
-| **ECR** | Guarda as imagens Docker versionadas (`v1` a `v4`) |
+| **ECR** | Guarda as imagens Docker: as primeiras com versão manual (`v1` a `v4`) e, desde o CD, uma por commit (`sha-xxxxxxx`) |
 | **EC2** | Amazon Linux 2023 com Docker, rodando o container da API |
 | **RDS** | MySQL 8.4 gerenciado, criptografado e sem acesso público |
 | **S3** | Bucket privado com os PDFs dos ingressos |
@@ -318,18 +314,6 @@ No Windows, use `.\mvnw.cmd`. Para rodar os testes é preciso ter o Java 21 inst
 | Imagem com a tag do commit (`sha-xxxxxxx`) | Cada versão no ar aponta para um commit exato, e dá para voltar com `deploy.sh sha-anterior` |
 | Usuário IAM com permissão mínima em vez de OIDC | A conta bloqueia o OIDC. A chave só envia imagem para um repositório e roda comando em uma EC2 |
 
-## Próximos passos
-
-- [x] Deploy na AWS (EC2, RDS, S3 e ECR)
-- [x] Ingresso em PDF com QR code
-- [x] Autenticação com JWT e perfis ADMIN e CLIENTE
-- [x] CI com GitHub Actions
-- [x] Deploy automático (CD) com GitHub Actions
-- [x] Geração do PDF em segundo plano com SQS
-- [x] Logs e alarmes no CloudWatch
-- [ ] Trocar a chave do GitHub Actions por OIDC, numa conta que permita
-- [ ] Health check externo (hoje o alarme pega erros nos logs, mas não uma API que caiu sem registrar nada)
-- [ ] Proteger o limite de 4 ingressos contra requisições simultâneas do mesmo cliente
 
 ## Autor
 
