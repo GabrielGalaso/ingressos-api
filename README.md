@@ -2,14 +2,14 @@
 
 API REST para venda de ingressos com assento marcado. O cliente faz login, escolhe os assentos, tem 10 minutos para pagar e recebe os ingressos, que podem ser baixados em PDF com QR code. O ponto central do projeto é garantir que **um assento nunca seja vendido duas vezes**, mesmo com várias pessoas tentando ao mesmo tempo.
 
-A API foi publicada na **AWS** (EC2, RDS, S3, SQS e ECR). Veja [Deploy na AWS](#deploy-na-aws).
+A API foi publicada na **AWS** (EC2, RDS, S3, SQS, ECR e CloudWatch), com deploy automático pelo GitHub Actions. Veja [Deploy na AWS](#deploy-na-aws).
 
 ![Java](https://img.shields.io/badge/Java-21-orange)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2-brightgreen)
 ![MySQL](https://img.shields.io/badge/MySQL-8.4-blue)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED)
 ![AWS](https://img.shields.io/badge/AWS-EC2%20%7C%20RDS%20%7C%20S3-FF9900)
-[![CI](https://github.com/GabrielGalaso/ingressos-api/actions/workflows/ci.yml/badge.svg)](https://github.com/GabrielGalaso/ingressos-api/actions/workflows/ci.yml)
+[![CI/CD](https://github.com/GabrielGalaso/ingressos-api/actions/workflows/ci.yml/badge.svg)](https://github.com/GabrielGalaso/ingressos-api/actions/workflows/ci.yml)
 
 
 ## Tecnologias
@@ -20,8 +20,8 @@ A API foi publicada na **AWS** (EC2, RDS, S3, SQS e ECR). Veja [Deploy na AWS](#
 - **JUnit**, **Mockito** e **Testcontainers**
 - **Swagger / OpenAPI** com springdoc
 - **Docker** e **Docker Compose**
-- **GitHub Actions** para rodar todos os testes a cada push e pull request
-- **AWS**: EC2, RDS, S3, SQS, ECR, IAM, Systems Manager (Parameter Store e Session Manager)
+- **GitHub Actions** para CI/CD: testes a cada push e pull request, e deploy automático na AWS a cada push na `main`
+- **AWS**: EC2, RDS, S3, SQS, ECR, IAM, CloudWatch (logs e alarmes), SNS e Systems Manager (Parameter Store, Session Manager e Run Command)
 - **OpenPDF** e **ZXing** para o ingresso em PDF com QR code
 
 ## Como rodar
@@ -216,6 +216,8 @@ Um teste automatizado dispara duas requisições HTTP simultâneas, repete a dis
 
 ```mermaid
 flowchart LR
+    GH[GitHub Actions] -->|docker push| ECR
+    GH -->|SSM Run Command| EC2
     U[Navegador ou Swagger] -->|HTTP 8080| EC2
     U -.->|link temporário| S3
     subgraph AWS["AWS (us-east-2)"]
@@ -225,12 +227,15 @@ flowchart LR
         S3[(S3: PDFs privados)]
         SQS[(SQS: fila de PDFs + DLQ)]
         SSM[Parameter Store: segredos]
+        CW[CloudWatch: logs e alarmes]
     end
     ECR -->|docker pull| EC2
     EC2 -->|3306| RDS
     EC2 -->|IAM Role| S3
     EC2 -->|IAM Role| SQS
     EC2 -->|IAM Role| SSM
+    EC2 -->|logs do container| CW
+    CW -->|SNS| E[E-mail]
 ```
 
 | Serviço | Uso no projeto |
@@ -241,7 +246,10 @@ flowchart LR
 | **S3** | Bucket privado com os PDFs dos ingressos |
 | **SQS** | Fila `ingressos-pdf` para gerar os PDFs em segundo plano, com a fila de erro `ingressos-pdf-dlq` |
 | **Parameter Store** | Endereço e senha do banco, chave de assinatura do JWT e credenciais do admin, fora do código e da imagem |
-| **IAM Role** | Dá à EC2 permissão para baixar a imagem, ler os parâmetros, usar a fila e gravar no S3, sem access key |
+| **CloudWatch** | Recebe os logs do container (driver `awslogs`, 7 dias) e tem dois alarmes: `ERROR` nos logs e mensagem na DLQ |
+| **SNS** | Manda o e-mail quando um alarme dispara |
+| **IAM Role** | Dá à EC2 permissão para baixar a imagem, ler os parâmetros, usar a fila, gravar no S3 e enviar logs, sem access key |
+| **IAM User** | `github-actions-ingressos`, usado só pelo GitHub Actions: envia a imagem ao ECR e manda a EC2 rodar o deploy |
 | **Session Manager** | Terminal na EC2 pelo navegador, sem porta 22 aberta |
 
 **Segurança**
@@ -252,11 +260,24 @@ flowchart LR
 - A role da EC2 só lê e grava na pasta `ingressos/` do bucket e só usa a fila `ingressos-pdf` (menor privilégio).
 - A chave que assina os tokens fica no Parameter Store. Um token gerado em outro ambiente é recusado.
 
-**Como é feito o deploy**
+**Como é feito o deploy (CI/CD)**
 
-1. Gero a imagem no meu PC e envio para o ECR com uma tag de versão.
-2. Na EC2, um script busca os segredos no Parameter Store, baixa a imagem e sobe o container.
-3. O Flyway aplica as migrations novas no RDS, e o admin é criado na primeira subida.
+```mermaid
+flowchart LR
+    P[git push na main] --> T[Job testes: unitários + integração]
+    T -->|passou| B[Job deploy: build e push da imagem sha-xxxxxxx]
+    B --> L{EC2 ligada?}
+    L -->|não| A[Aviso no workflow, sem falhar]
+    L -->|sim| R[SSM Run Command: deploy.sh]
+    R --> H[Espera /actuator/health responder]
+```
+
+1. Um push na `main` roda os testes. Se passarem, o job de deploy gera a imagem e envia ao ECR com a tag do commit (`sha-1a2b3c4`).
+2. O GitHub Actions manda a EC2 rodar o `deploy.sh` pelo **SSM Run Command**, sem SSH e sem abrir porta.
+3. Na EC2, o script busca os segredos no Parameter Store, baixa a imagem, sobe o container e espera o `/actuator/health` responder. Se a API não subir, o job fica vermelho.
+4. O Flyway aplica as migrations novas no RDS, e o admin é criado na primeira subida.
+
+O GitHub entra na AWS com a chave de um **usuário IAM de permissão mínima**, guardada nos *Secrets* do repositório. O ideal seria **OIDC** (sem chave fixa), mas o tipo da minha conta AWS não permite criar o provedor de identidade.
 
 Para economizar créditos, a EC2 e o RDS ficam desligados quando não estou usando, então a API não fica no ar o tempo todo.
 
@@ -292,6 +313,10 @@ No Windows, use `.\mvnw.cmd`. Para rodar os testes é preciso ter o Java 21 inst
 | PDF por fila (SQS) em vez de na requisição | O pagamento não depende do S3 e responde rápido. Uma falha vira nova tentativa, não erro para o cliente |
 | Mensagem enviada só depois do commit (`@TransactionalEventListener`) | O consumidor nunca recebe o código de um ingresso que ainda não está no banco |
 | Mensagem apagada só depois do PDF salvo, com DLQ | Nada se perde: o que falha volta para a fila, e o que falha sempre fica guardado na DLQ |
+| Logs pelo driver `awslogs` do Docker | Os logs saem da EC2 sem nenhuma mudança na aplicação |
+| Deploy por SSM Run Command | O GitHub Actions não precisa de SSH nem de porta aberta na EC2 |
+| Imagem com a tag do commit (`sha-xxxxxxx`) | Cada versão no ar aponta para um commit exato, e dá para voltar com `deploy.sh sha-anterior` |
+| Usuário IAM com permissão mínima em vez de OIDC | A conta bloqueia o OIDC. A chave só envia imagem para um repositório e roda comando em uma EC2 |
 
 ## Próximos passos
 
@@ -299,9 +324,11 @@ No Windows, use `.\mvnw.cmd`. Para rodar os testes é preciso ter o Java 21 inst
 - [x] Ingresso em PDF com QR code
 - [x] Autenticação com JWT e perfis ADMIN e CLIENTE
 - [x] CI com GitHub Actions
-- [ ] Deploy automático (CD)
+- [x] Deploy automático (CD) com GitHub Actions
 - [x] Geração do PDF em segundo plano com SQS
-- [ ] Logs e alarme no CloudWatch
+- [x] Logs e alarmes no CloudWatch
+- [ ] Trocar a chave do GitHub Actions por OIDC, numa conta que permita
+- [ ] Health check externo (hoje o alarme pega erros nos logs, mas não uma API que caiu sem registrar nada)
 - [ ] Proteger o limite de 4 ingressos contra requisições simultâneas do mesmo cliente
 
 ## Autor
