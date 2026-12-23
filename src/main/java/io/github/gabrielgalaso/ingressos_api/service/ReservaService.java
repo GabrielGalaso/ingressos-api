@@ -10,12 +10,14 @@ import io.github.gabrielgalaso.ingressos_api.exception.AcessoNegadoException;
 import io.github.gabrielgalaso.ingressos_api.exception.ConflitoException;
 import io.github.gabrielgalaso.ingressos_api.exception.RecursoNaoEncontradoException;
 import io.github.gabrielgalaso.ingressos_api.exception.RegraNegocioException;
+import io.github.gabrielgalaso.ingressos_api.fila.IngressosEmitidosEvent;
 import io.github.gabrielgalaso.ingressos_api.repository.AssentoRepository;
 import io.github.gabrielgalaso.ingressos_api.repository.ClienteRepository;
 import io.github.gabrielgalaso.ingressos_api.repository.IngressoRepository;
 import io.github.gabrielgalaso.ingressos_api.repository.ReservaRepository;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -35,6 +37,7 @@ public class ReservaService {
     private final ClienteRepository clienteRepository;
     private final AssentoRepository assentoRepository;
     private final IngressoRepository ingressoRepository;
+    private final ApplicationEventPublisher eventos;
 
     @Transactional
     public ReservaResponseDTO criar(Long clienteId, ReservaRequestDTO dto) {
@@ -142,7 +145,13 @@ public class ReservaService {
             ingressos.add(ingresso);
         }
 
-        return ingressoRepository.saveAll(ingressos).stream()
+        List<Ingresso> salvos = ingressoRepository.saveAll(ingressos);
+
+        // avisa que há ingressos novos; o PublicadorFilaPdf manda para o SQS depois do commit
+        eventos.publishEvent(new IngressosEmitidosEvent(
+                salvos.stream().map(Ingresso::getCodigo).toList()));
+
+        return salvos.stream()
                 .map(IngressoResponseDTO::from)
                 .toList();
     }

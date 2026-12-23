@@ -1,5 +1,6 @@
 package io.github.gabrielgalaso.ingressos_api.service;
 
+import io.github.gabrielgalaso.ingressos_api.dto.IngressoResponseDTO;
 import io.github.gabrielgalaso.ingressos_api.dto.ReservaRequestDTO;
 import io.github.gabrielgalaso.ingressos_api.dto.ReservaResponseDTO;
 import io.github.gabrielgalaso.ingressos_api.entity.*;
@@ -7,23 +8,28 @@ import io.github.gabrielgalaso.ingressos_api.exception.AcessoNegadoException;
 import io.github.gabrielgalaso.ingressos_api.exception.ConflitoException;
 import io.github.gabrielgalaso.ingressos_api.exception.RecursoNaoEncontradoException;
 import io.github.gabrielgalaso.ingressos_api.exception.RegraNegocioException;
+import io.github.gabrielgalaso.ingressos_api.fila.IngressosEmitidosEvent;
 import io.github.gabrielgalaso.ingressos_api.repository.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -38,6 +44,7 @@ class ReservaServiceTest {
     @Mock private ClienteRepository clienteRepository;
     @Mock private AssentoRepository assentoRepository;
     @Mock private IngressoRepository ingressoRepository;
+    @Mock private ApplicationEventPublisher eventos;
 
     @InjectMocks private ReservaService reservaService;
 
@@ -200,6 +207,26 @@ class ReservaServiceTest {
                 .isInstanceOf(AcessoNegadoException.class);
 
         assertThat(reservaDaAna.getStatus()).isEqualTo(StatusReserva.PENDENTE);
+    }
+
+    @Test
+    @DisplayName("Pagar confirma a reserva e publica o evento com os códigos, para a fila gerar os PDFs")
+    void devePublicarEventoAoPagar() {
+        Reserva reserva = reservaDoCliente(1L);
+        reserva.setExpiraEm(LocalDateTime.now().plusMinutes(5));
+        reserva.setAssentos(new ArrayList<>(List.of(criarAssento(1L, show), criarAssento(2L, show))));
+        when(reservaRepository.findById(10L)).thenReturn(Optional.of(reserva));
+        when(ingressoRepository.saveAll(anyList())).thenAnswer(chamada -> chamada.getArgument(0));
+
+        List<IngressoResponseDTO> ingressos = reservaService.pagar(10L, 1L);
+
+        ArgumentCaptor<IngressosEmitidosEvent> evento = ArgumentCaptor.forClass(IngressosEmitidosEvent.class);
+        verify(eventos).publishEvent(evento.capture());
+        assertThat(evento.getValue().codigos())
+                .hasSize(2)
+                .containsExactlyElementsOf(ingressos.stream().map(IngressoResponseDTO::codigo).toList());
+        assertThat(reserva.getStatus()).isEqualTo(StatusReserva.CONFIRMADA);
+        assertThat(ingressos).allSatisfy(i -> assertThat(i.pdfDisponivel()).isFalse());
     }
 
     // ===== AJUDANTES =====

@@ -12,7 +12,8 @@ public record IngressoResponseDTO(
         String setor,
         String assento,
         BigDecimal precoPago,
-        StatusIngresso status
+        StatusIngresso status,
+        boolean pdfDisponivel
 ) {
     public static IngressoResponseDTO from(Ingresso ingresso) {
         Assento assento = ingresso.getAssento();
@@ -26,7 +27,8 @@ public record IngressoResponseDTO(
                 setor.getNome(),
                 assento.getFila() + assento.getNumero(),
                 ingresso.getPrecoPago(),
-                ingresso.getStatus()
+                ingresso.getStatus(),
+                ingresso.getPdfGeradoEm() != null
         );
     }
 }
